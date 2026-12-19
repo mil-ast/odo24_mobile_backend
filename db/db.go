@@ -7,43 +7,38 @@ import (
 	_ "github.com/lib/pq"
 )
 
-var conn *sql.DB
+const defaultConnMaxLifetime = 30 * time.Minute
 
-// Options Параметры подключения
 type Options struct {
 	DriverName       string
 	ConnectionString string
-	СonnMaxLifetime  time.Duration
+	ConnMaxLifetime  time.Duration
 	MaxIdleConns     int
 	MaxOpenConns     int
 }
 
-// CreateConnection подключение к БД
-func CreateConnection(options Options) error {
-	var err error
-	conn, err = sql.Open(options.DriverName, options.ConnectionString)
+func Open(options Options) (*sql.DB, error) {
+	conn, err := sql.Open(options.DriverName, options.ConnectionString)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	if options.СonnMaxLifetime.Seconds() > 0 {
-		conn.SetConnMaxLifetime(options.СonnMaxLifetime)
-	} else {
-		conn.SetConnMaxLifetime(0)
+	lifetime := options.ConnMaxLifetime
+	if lifetime <= 0 {
+		lifetime = defaultConnMaxLifetime
 	}
+	conn.SetConnMaxLifetime(lifetime)
 
 	if options.MaxIdleConns > 0 {
 		conn.SetMaxIdleConns(options.MaxIdleConns)
 	}
-
 	if options.MaxOpenConns > 0 {
 		conn.SetMaxOpenConns(options.MaxOpenConns)
 	}
 
-	return conn.Ping()
-}
-
-// Conn получить ссылку на DB
-func Conn() *sql.DB {
-	return conn
+	if err = conn.Ping(); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }

@@ -8,19 +8,10 @@ import (
 
 const configFileName string = "config.yaml"
 
-type Oauth struct {
-	TokenURL     string `json:"TokenURL"`
-	GrantType    string `json:"GrantType"`
-	ClientID     string `json:"ClientID"`
-	ClientSecret string `json:"ClientSecret"`
-	RedirectURI  string `json:"RedirectURI"`
-}
-
 // Configuration структура конфига
 type Configuration struct {
 	App struct {
 		ServerAddr               string `json:"server_addr"`
-		ImageMagick              string `json:"imageMagick"`
 		ApkMetadataPath          string `json:"apk_metadata_path"`
 		JwtAccessPrivateKeyPath  string `json:"jwt_access_private_key_path"`
 		JwtAccessPublicKeyPath   string `json:"jwt_access_public_key_path"`
@@ -37,39 +28,23 @@ type Configuration struct {
 		Addr string `json:"addr"`
 	} `json:"memcache"`
 	Db struct {
-		DriverName       string `json:"driver_name"`
-		ConnectionString string `json:"connection_string"`
-		MaxIdleConns     int    `json:"max_idle_conns"`
-		MaxOpenConns     int    `json:"max_open_conns"`
+		DriverName         string `json:"driver_name"`
+		ConnectionString   string `json:"connection_string"`
+		MaxIdleConns       int    `json:"max_idle_conns"`
+		MaxOpenConns       int    `json:"max_open_conns"`
+		ConnMaxLifetimeSec int    `json:"conn_max_lifetime_sec"`
 	} `json:"db"`
-	Oauth struct {
-		MailRu Oauth `json:"mailru"`
-		Yandex Oauth `json:"yandex"`
-	} `json:"oauth"`
 }
 
-var cfg *Configuration
-
-// ReadConfig чтение файла настроек
-func ReadConfig() Configuration {
-	cfg = new(Configuration)
-	cfg.read()
-	return *cfg
-}
-
-// GetInstance получить настройки
-func GetInstance() Configuration {
-	return *cfg
-}
-
-func (cfg *Configuration) read() {
+// ReadConfig читает файл настроек.
+func ReadConfig() (Configuration, error) {
+	var cfg Configuration
 	body, err := os.ReadFile(configFileName)
 	if err != nil {
-		panic(err)
+		return Configuration{}, err
 	}
-
-	err = yaml.Unmarshal(body, cfg)
-	if err != nil {
-		panic(err)
+	if err = yaml.Unmarshal(body, &cfg); err != nil {
+		return Configuration{}, err
 	}
+	return cfg, nil
 }
