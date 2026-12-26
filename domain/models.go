@@ -5,6 +5,8 @@ type Car struct {
 	Name          string       `json:"name"`
 	Odo           uint32       `json:"odo"`
 	Avatar        bool         `json:"avatar"`
+	PublicEnabled bool         `json:"public_enabled"`
+	PublicToken   *string      `json:"public_token"`
 	ServicesTotal uint32       `json:"services_total"`
 	CarExtData    []CarExtData `json:"car_ext_data"`
 }
@@ -32,8 +34,54 @@ type CarV2 struct {
 	Name          string         `json:"name"`
 	Odo           uint32         `json:"odo"`
 	Avatar        bool           `json:"avatar"`
+	PublicEnabled bool           `json:"public_enabled"`
+	PublicToken   *string        `json:"public_token"`
 	ServicesTotal uint32         `json:"services_total"`
 	CarExtData    []CarExtDataV2 `json:"car_ext_data"`
+}
+
+type CarPublicState struct {
+	PublicEnabled bool    `json:"public_enabled"`
+	PublicToken   *string `json:"public_token"`
+}
+
+type CarPublicAccess struct {
+	CarID         uint64
+	UserID        uint64
+	Name          string
+	Odo           uint32
+	Avatar        bool
+	PublicEnabled bool
+}
+
+type PublicCarCard struct {
+	Name   string               `json:"name"`
+	Odo    uint32               `json:"odo"`
+	Avatar bool                 `json:"avatar"`
+	Groups []PublicCarCardGroup `json:"groups"`
+}
+
+type PublicCarCardGroup struct {
+	Name     string                 `json:"name"`
+	Sort     uint32                 `json:"sort"`
+	Services []PublicCarCardService `json:"services"`
+}
+
+type PublicCarCardService struct {
+	Dt           string  `json:"dt"`
+	Odo          *uint32 `json:"odo"`
+	NextDistance *uint32 `json:"next_distance"`
+	Price        *uint32 `json:"price"`
+	Description  *string `json:"description"`
+}
+
+type CarServiceCardRow struct {
+	GroupID      uint64
+	Dt           string
+	Odo          *uint32
+	NextDistance *uint32
+	Price        *uint32
+	Description  *string
 }
 
 type Group struct {

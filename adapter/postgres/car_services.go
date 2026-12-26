@@ -50,6 +50,24 @@ func (s *CarServices) ListByCar(carID uint64) ([]domain.CarServiceRow, error) {
 	return result, rows.Err()
 }
 
+func (s *CarServices) ListCardByCar(carID uint64) ([]domain.CarServiceCardRow, error) {
+	rows, err := s.db.Query(`SELECT s.group_id,s.dt,s.odo,s.next_distance,s.price,s.description FROM service_book.services s WHERE s.car_id=$1 ORDER BY s.dt,s.service_id`, carID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var result []domain.CarServiceCardRow
+	for rows.Next() {
+		var model domain.CarServiceCardRow
+		if err := rows.Scan(&model.GroupID, &model.Dt, &model.Odo, &model.NextDistance, &model.Price, &model.Description); err != nil {
+			return nil, err
+		}
+		result = append(result, model)
+	}
+	return result, rows.Err()
+}
+
 func (s *CarServices) Create(body domain.CarServiceCreate) (uint64, error) {
 	var serviceID uint64
 	err := s.db.QueryRow(`INSERT INTO service_book.services (car_id,group_id,odo,next_distance,dt,description,price) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING service_id`,

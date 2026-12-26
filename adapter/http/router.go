@@ -9,13 +9,14 @@ import (
 )
 
 type Controllers struct {
-	Auth        *usecase.Auth
-	Register    *usecase.Register
-	Cars        *usecase.Cars
-	Groups      *usecase.Groups
-	CarServices *usecase.CarServices
-	ServiceBook *usecase.ServiceBook
-	AppVersion  *usecase.AppVersion
+	Auth          *usecase.Auth
+	Register      *usecase.Register
+	Cars          *usecase.Cars
+	Groups        *usecase.Groups
+	CarServices   *usecase.CarServices
+	ServiceBook   *usecase.ServiceBook
+	PublicCarCard *usecase.PublicCarCard
+	AppVersion    *usecase.AppVersion
 }
 
 func NewRouter(ctrl Controllers) *gin.Engine {
@@ -56,10 +57,14 @@ func NewRouter(ctrl Controllers) *gin.Engine {
 	apiCarsID := apiCars.Group("/:carID", carsCtrl.CheckParamCarID)
 	apiCarsID.PUT("", carsCtrl.Update)
 	apiCarsID.PUT("/update_odo", carsCtrl.UpdateODO)
+	apiCarsID.PUT("/public", carsCtrl.SetPublic)
 	apiCarsID.DELETE("", carsCtrl.Delete)
 
 	pdfCtrl := NewPdfController(ctrl.ServiceBook)
 	r.GET("/api/:carID/get_pdf", authCtrl.CheckAuth, carsCtrl.CheckParamCarID, pdfCtrl.GetServiceBookPDF)
+
+	publicCardCtrl := NewPublicCarCardController(ctrl.PublicCarCard)
+	r.GET("/api/public/cars/:token", publicCardCtrl.Get)
 
 	groupsCtrl := NewGroupsController(ctrl.Groups)
 	apiGroups := r.Group("/api/groups", authCtrl.CheckAuth)
