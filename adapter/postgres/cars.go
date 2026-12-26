@@ -43,14 +43,20 @@ func (s *Cars) ListByUser(userID uint64) ([]domain.Car, error) {
 						ORDER BY latest.group_id
 					)
 					FROM (
-						SELECT DISTINCT ON (s.group_id)
-							s.group_id,
-							s.odo,
-							s.next_distance
-						FROM service_book.services s
-						WHERE s.car_id = c.car_id
-						  AND s.next_distance IS NOT NULL
-						ORDER BY s.group_id, s.odo DESC
+						SELECT
+							latest_in_group.group_id,
+							latest_in_group.odo,
+							latest_in_group.next_distance
+						FROM (
+							SELECT DISTINCT ON (s.group_id)
+								s.group_id,
+								s.odo,
+								s.next_distance
+							FROM service_book.services s
+							WHERE s.car_id = c.car_id
+							ORDER BY s.group_id, s.odo DESC
+						) latest_in_group
+						WHERE latest_in_group.next_distance IS NOT NULL
 					) latest
 					LEFT JOIN service_book.service_groups sg
 						ON sg.group_id = latest.group_id
