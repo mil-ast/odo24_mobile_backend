@@ -16,39 +16,45 @@ func NewCars(db *sql.DB) *Cars {
 }
 
 func (s *Cars) ListByUser(userID uint64) ([]domain.Car, error) {
-	rows, err := s.db.Query(`SELECT 
-		c.car_id, 
-		c."name", 
-		c.odo, 
+	rows, err := s.db.Query(`SELECT
+		c.car_id,
+		c."name",
+		c.odo,
 		c.avatar,
-		COALESCE(cnt.services_total, 0) AS services_total,
+		COALESCE(ext.services_total, 0) AS services_total,
 		ext.car_ext_data
 		FROM service_book.car c
-		LEFT JOIN (
-			SELECT s.car_id, count(*) AS services_total
-			FROM service_book.services s
-			GROUP BY s.car_id
-		) cnt ON cnt.car_id = c.car_id
-		LEFT JOIN (
-			SELECT 
-				g.car_id,
-				jsonb_agg(
-					jsonb_build_object(
-						'odo', g.odo,
-						'next_odo', g.next_distance,
-						'group_name', COALESCE(sg."name", 'Group ' || g.group_id::text)
-					) ORDER BY g.group_id
+		LEFT JOIN LATERAL (
+			SELECT
+				COUNT(*) AS services_total,
+				(
+					SELECT jsonb_agg(
+						jsonb_build_object(
+							'odo', latest.odo,
+							'next_odo', latest.next_distance,
+							'group_name', COALESCE(
+								sg."name",
+								'Group ' || latest.group_id::text
+							)
+						)
+						ORDER BY latest.group_id
+					)
+					FROM (
+						SELECT DISTINCT ON (s.group_id)
+							s.group_id,
+							s.odo,
+							s.next_distance
+						FROM service_book.services s
+						WHERE s.car_id = c.car_id
+						  AND s.next_distance IS NOT NULL
+						ORDER BY s.group_id, s.odo DESC
+					) latest
+					LEFT JOIN service_book.service_groups sg
+						ON sg.group_id = latest.group_id
 				) AS car_ext_data
-			FROM (
-				SELECT DISTINCT ON (s.car_id, s.group_id)
-					s.car_id, s.group_id, s.odo, s.next_distance
-				FROM service_book.services s
-				ORDER BY s.car_id, s.group_id, s.odo DESC
-			) g
-			LEFT JOIN service_book.service_groups sg ON sg.group_id = g.group_id
-			WHERE g.next_distance IS NOT NULL
-			GROUP BY g.car_id
-		) ext ON ext.car_id = c.car_id
+			FROM service_book.services s
+			WHERE s.car_id = c.car_id
+		) ext ON TRUE
 		WHERE c.user_id = $1
 		ORDER BY c.car_id`, userID)
 	if err != nil {
