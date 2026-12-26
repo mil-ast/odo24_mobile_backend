@@ -89,13 +89,14 @@ func main() {
 	hasher := password.New(4)
 
 	router := httpapi.NewRouter(httpapi.Controllers{
-		Auth:        usecase.NewAuth(usersRepo, tokens, hasher, codes),
-		Register:    usecase.NewRegister(usersRepo, codes, mailer, hasher),
-		Cars:        usecase.NewCars(carsRepo),
-		Groups:      usecase.NewGroups(groupsRepo),
-		CarServices: usecase.NewCarServices(servicesRepo),
-		ServiceBook: usecase.NewServiceBook(carsRepo, groupsRepo, servicesRepo, pdf.Builder{}),
-		AppVersion:  usecase.NewAppVersion(apk.NewReader(options.App.ApkMetadataPath)),
+		Auth:          usecase.NewAuth(usersRepo, tokens, hasher, codes),
+		Register:      usecase.NewRegister(usersRepo, codes, mailer, hasher),
+		Cars:          usecase.NewCars(carsRepo),
+		Groups:        usecase.NewGroups(groupsRepo),
+		CarServices:   usecase.NewCarServices(servicesRepo),
+		ServiceBook:   usecase.NewServiceBook(carsRepo, groupsRepo, servicesRepo, pdf.Builder{}),
+		PublicCarCard: usecase.NewPublicCarCard(carsRepo, groupsRepo, servicesRepo),
+		AppVersion:    usecase.NewAppVersion(apk.NewReader(options.App.ApkMetadataPath)),
 	})
 
 	fmt.Printf("Addr: %s\r\n", options.App.ServerAddr)

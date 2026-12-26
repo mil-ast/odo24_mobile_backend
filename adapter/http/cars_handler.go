@@ -115,6 +115,25 @@ func (ctrl *CarsController) Delete(c *gin.Context) {
 	BindNoContent(c)
 }
 
+func (ctrl *CarsController) SetPublic(c *gin.Context) {
+	carID := c.MustGet("carID").(uint64)
+
+	var body struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		BindBadRequestWithAbort(c, "", err)
+		return
+	}
+
+	state, err := ctrl.service.SetPublic(carID, *body.Enabled)
+	if err != nil {
+		BindServiceErrorWithAbort(c, "CarSetPublicError", "Не удалось изменить публичный доступ", err)
+		return
+	}
+	c.JSON(http.StatusOK, state)
+}
+
 func (ctrl *CarsController) CheckParamCarID(c *gin.Context) {
 	paramCarID, ok := c.Params.Get("carID")
 	if !ok {

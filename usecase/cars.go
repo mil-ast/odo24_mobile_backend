@@ -1,6 +1,9 @@
 package usecase
 
-import "github.com/mil-ast/odo24_mobile_backend/domain"
+import (
+	"github.com/google/uuid"
+	"github.com/mil-ast/odo24_mobile_backend/domain"
+)
 
 type Cars struct {
 	repo CarRepository
@@ -27,6 +30,8 @@ func (uc *Cars) ListV2(userID uint64) ([]domain.CarV2, error) {
 			Name:          car.Name,
 			Odo:           car.Odo,
 			Avatar:        car.Avatar,
+			PublicEnabled: car.PublicEnabled,
+			PublicToken:   car.PublicToken,
 			ServicesTotal: car.ServicesTotal,
 		}
 		for _, ext := range car.CarExtData {
@@ -64,6 +69,14 @@ func (uc *Cars) UpdateODO(carID uint64, odo uint32) error {
 
 func (uc *Cars) Delete(carID uint64) error {
 	return uc.repo.Delete(carID)
+}
+
+func (uc *Cars) SetPublic(carID uint64, enabled bool) (*domain.CarPublicState, error) {
+	tokenIfMissing := ""
+	if enabled {
+		tokenIfMissing = uuid.New().String()
+	}
+	return uc.repo.SetPublic(carID, enabled, tokenIfMissing)
 }
 
 func (uc *Cars) CheckOwner(carID, userID uint64) error {

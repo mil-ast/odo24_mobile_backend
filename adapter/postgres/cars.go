@@ -3,6 +3,7 @@ package postgres
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/mil-ast/odo24_mobile_backend/domain"
 )
@@ -21,6 +22,8 @@ func (s *Cars) ListByUser(userID uint64) ([]domain.Car, error) {
 		c."name",
 		c.odo,
 		c.avatar,
+		c.public_enabled,
+		c.public_token,
 		COALESCE(ext.services_total, 0) AS services_total,
 		ext.car_ext_data
 		FROM service_book.car c
@@ -66,9 +69,11 @@ func (s *Cars) ListByUser(userID uint64) ([]domain.Car, error) {
 	for rows.Next() {
 		var car domain.Car
 		var rawExt []byte
-		if err := rows.Scan(&car.CarID, &car.Name, &car.Odo, &car.Avatar, &car.ServicesTotal, &rawExt); err != nil {
+		var publicToken sql.NullString
+		if err := rows.Scan(&car.CarID, &car.Name, &car.Odo, &car.Avatar, &car.PublicEnabled, &publicToken, &car.ServicesTotal, &rawExt); err != nil {
 			return nil, err
 		}
+		car.PublicToken = nullStringPtr(publicToken)
 		if len(rawExt) > 0 {
 			if err := json.Unmarshal(rawExt, &car.CarExtData); err != nil {
 				return nil, err
@@ -108,4 +113,44 @@ func (s *Cars) Delete(carID uint64) error {
 
 func (s *Cars) OwnerID(carID uint64) (uint64, bool, error) {
 	return scanOwner(s.db.QueryRow("SELECT user_id FROM service_book.car WHERE car_id=$1", carID))
+}
+
+func (s *Cars) SetPublic(carID uint64, enabled bool, tokenIfMissing string) (*domain.CarPublicState, error) {
+	var state domain.CarPublicState
+	var publicToken sql.NullString
+	err := s.db.QueryRow(`UPDATE service_book.car
+		SET public_enabled=$1,
+		    public_token=CASE
+		    	WHEN $1 AND public_token IS NULL THEN $2::uuid
+		    	ELSE public_token
+		    END
+		WHERE car_id=$3
+		RETURNING public_enabled, public_token`, enabled, tokenIfMissing, carID).Scan(&state.PublicEnabled, &publicToken)
+	if err != nil {
+		return nil, err
+	}
+	state.PublicToken = nullStringPtr(publicToken)
+	return &state, nil
+}
+
+func (s *Cars) FindByPublicToken(token string) (*domain.CarPublicAccess, bool, error) {
+	var car domain.CarPublicAccess
+	err := s.db.QueryRow(`SELECT c.car_id, c.user_id, c."name", c.odo, c.avatar, c.public_enabled
+		FROM service_book.car c
+		WHERE c.public_token=$1`, token).Scan(&car.CarID, &car.UserID, &car.Name, &car.Odo, &car.Avatar, &car.PublicEnabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return &car, true, nil
+}
+
+func nullStringPtr(value sql.NullString) *string {
+	if !value.Valid {
+		return nil
+	}
+	token := value.String
+	return &token
 }

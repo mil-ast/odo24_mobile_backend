@@ -12,4 +12,5 @@ var (
 	ErrCodeDoesNotMatch    = errors.New("code does not match")
 	ErrCodeTooManyAttempts = errors.New("code too many attempts")
 	ErrSigningToken        = errors.New("error signing token")
+	ErrNotFound            = errors.New("not found")
 )

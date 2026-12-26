@@ -10,6 +10,8 @@ type CarRepository interface {
 	UpdateODO(carID uint64, odo uint32) error
 	Delete(carID uint64) error
 	OwnerID(carID uint64) (uint64, bool, error)
+	SetPublic(carID uint64, enabled bool, tokenIfMissing string) (*domain.CarPublicState, error)
+	FindByPublicToken(token string) (*domain.CarPublicAccess, bool, error)
 }
 
 type GroupRepository interface {
@@ -25,6 +27,7 @@ type GroupRepository interface {
 type CarServiceRepository interface {
 	List(carID, groupID uint64) ([]domain.CarService, error)
 	ListByCar(carID uint64) ([]domain.CarServiceRow, error)
+	ListCardByCar(carID uint64) ([]domain.CarServiceCardRow, error)
 	Create(body domain.CarServiceCreate) (uint64, error)
 	Update(body domain.CarServiceUpdate) error
 	Delete(serviceID uint64) error
