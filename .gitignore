@@ -9,5 +9,8 @@ ansible
 odo24_mobile_backend
 nginx_conf
 restart.sh
-_utils
+/_utils/*
+/odo24_mobile_backend.lock
+/odo24_mobile_backend.log
+/odo24_mobile_backend.pid
 /output/pdf/service-book.pdf
