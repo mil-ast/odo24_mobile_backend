@@ -10,3 +10,4 @@ odo24_mobile_backend
 nginx_conf
 restart.sh
 _utils
+/output/pdf/service-book.pdf

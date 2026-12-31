@@ -3,7 +3,6 @@ package pdf
 import (
 	"bytes"
 	_ "embed"
-	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,59 +22,61 @@ const (
 	fontFamily = "DejaVu"
 	siteURL    = "https://odo24.ru"
 	bookTitle  = "Сервисная книжка"
+
+	marginX     = 15.0
+	marginY     = 15.0
+	tableWidth  = 180.0
+	tableBottom = 273.0
+
+	headerHeight    = 9.0
+	rowPadding      = 2.5
+	lineHeight      = 4.5
+	manualRowHeight = 13.0
+	minManualRows   = 4
 )
 
-// Геометрия страницы A4 (мм).
-const (
-	marginX = 15.0
-	marginY = 15.0
+var columns = [...]struct {
+	title string
+	width float64
+	align string
+}{
+	{"Дата", 28, "C"},
+	{"Пробег, км", 31, "C"},
+	{"Цена, руб.", 32, "C"},
+	{"Работы и примечания", 89, "L"},
+}
 
-	tableWidth = 180.0
-	colDate    = 40.0
-	colOdo     = 65.0
-	colPrice   = 75.0
-
-	headerHeight  = 9.0
-	cellHeight    = 8.0
-	commentHeight = 7.0
-)
-
-// BuildServiceBook собирает PDF сервисной книжки:
-// титульная страница, затем по каждой группе — таблица её сервисов.
-// На каждой странице повторяется название группы, а свободное место
-// до конца страницы заполняется пустыми строками для ручного заполнения.
+// BuildServiceBook собирает сервисную книжку A4 с историей по группам
+// и местом для записей от руки в конце каждого раздела.
 func BuildServiceBook(carName string, groups []domain.Group, services []domain.CarServiceRow) ([]byte, error) {
-	pdf := fpdf.New("P", "mm", "A4", "")
-	pdf.SetMargins(marginX, marginY, marginX)
-	pdf.SetAutoPageBreak(true, marginY)
-	pdf.SetCellMargin(2)
-	pdf.AddUTF8FontFromBytes(fontFamily, "", fontRegular)
-	pdf.AddUTF8FontFromBytes(fontFamily, "B", fontBold)
+	doc := fpdf.New("P", "mm", "A4", "")
+	doc.SetMargins(marginX, marginY, marginX)
+	doc.SetAutoPageBreak(false, 0)
+	doc.SetCellMargin(3)
+	doc.SetLineWidth(0.2)
+	doc.SetTitle(bookTitle, true)
+	doc.AddUTF8FontFromBytes(fontFamily, "", fontRegular)
+	doc.AddUTF8FontFromBytes(fontFamily, "B", fontBold)
+	doc.SetFooterFunc(func() { drawFooter(doc) })
 
-	drawTitlePage(pdf, carName)
+	drawTitlePage(doc, carName)
 
 	servicesByGroup := make(map[uint64][]domain.CarServiceRow)
 	for _, service := range services {
 		servicesByGroup[service.GroupID] = append(servicesByGroup[service.GroupID], service)
 	}
 
-	groups = sortedGroups(groups)
-
-	for _, group := range groups {
-		startGroupPage(pdf, group.Name)
-
-		for _, service := range servicesByGroup[group.GroupID] {
-			drawServiceRow(pdf, group.Name, service)
-		}
-
-		fillPageWithEmptyRows(pdf)
+	for _, group := range sortedGroups(groups) {
+		drawGroup(doc, group.Name, servicesByGroup[group.GroupID])
+	}
+	if len(groups) == 0 {
+		drawGroup(doc, "История обслуживания", nil)
 	}
 
 	var buf bytes.Buffer
-	if err := pdf.Output(&buf); err != nil {
+	if err := doc.Output(&buf); err != nil {
 		return nil, err
 	}
-
 	return buf.Bytes(), nil
 }
 
@@ -93,130 +94,183 @@ func sortedGroups(groups []domain.Group) []domain.Group {
 	return result
 }
 
-func drawTitlePage(pdf *fpdf.Fpdf, carName string) {
-	pdf.AddPage()
+func drawTitlePage(doc *fpdf.Fpdf, carName string) {
+	doc.AddPage()
+	drawBrand(doc, marginY)
 
-	pdf.SetFont(fontFamily, "B", 34)
-	pdf.SetXY(marginX, 90)
-	pdf.CellFormat(tableWidth, 20, bookTitle, "", 1, "C", false, 0, "")
+	doc.SetFillColor(16, 105, 103)
+	doc.Rect(marginX, 65, 16, 1.4, "F")
 
-	lineY := 125.0
-	carName = strings.TrimSpace(carName)
-	if carName != "" {
-		pdf.SetFont(fontFamily, "", 16)
-		pdf.SetTextColor(70, 70, 70)
-		pdf.SetXY(marginX, 112)
-		pdf.MultiCell(tableWidth, 8, carName, "", "C", false)
-		pdf.SetTextColor(0, 0, 0)
-		lineY = math.Max(lineY, pdf.GetY()+8)
+	doc.SetTextColor(24, 43, 53)
+	doc.SetFont(fontFamily, "B", 39)
+	doc.SetXY(marginX-doc.GetCellMargin(), 75)
+	doc.CellFormat(tableWidth, 17, "Сервисная", "", 0, "L", false, 0, "")
+	doc.SetXY(marginX-doc.GetCellMargin(), 92)
+	doc.CellFormat(tableWidth, 17, "книжка", "", 0, "L", false, 0, "")
+
+	doc.SetFont(fontFamily, "", 12)
+	doc.SetTextColor(78, 96, 103)
+	doc.SetXY(marginX-doc.GetCellMargin(), 114)
+	doc.CellFormat(tableWidth, 8, "История технического обслуживания", "", 0, "L", false, 0, "")
+
+	const cardY, inset, nameLineHeight = 145.0, 7.0, 8.0
+	doc.SetFont(fontFamily, "B", 17)
+	name := headingLines(doc, strings.TrimSpace(carName), tableWidth-2*inset, 10)
+	doc.SetFillColor(241, 247, 247)
+	doc.Rect(marginX, cardY, tableWidth, 27+float64(len(name))*nameLineHeight, "F")
+
+	doc.SetTextColor(16, 105, 103)
+	doc.SetFont(fontFamily, "B", 9)
+	doc.SetXY(marginX+inset, cardY+5)
+	doc.CellFormat(tableWidth-2*inset, 7, "АВТОМОБИЛЬ", "", 0, "L", false, 0, "")
+	doc.SetTextColor(24, 43, 53)
+	doc.SetFont(fontFamily, "B", 17)
+	for i, line := range name {
+		doc.SetXY(marginX+inset, cardY+15+float64(i)*nameLineHeight)
+		doc.CellFormat(tableWidth-2*inset, nameLineHeight, line, "", 0, "L", false, 0, "")
 	}
-
-	pdf.SetDrawColor(160, 160, 160)
-	pdf.Line(marginX+60, lineY, marginX+tableWidth-60, lineY)
-
-	pdf.SetFont(fontFamily, "", 12)
-	pdf.SetTextColor(90, 90, 90)
-	_, pageHeight := pdf.GetPageSize()
-	pdf.SetXY(marginX, pageHeight-25)
-	pdf.CellFormat(tableWidth, 10, siteURL, "", 1, "C", false, 0, "")
-	pdf.SetTextColor(0, 0, 0)
-	pdf.SetDrawColor(0, 0, 0)
+	if len(name) == 0 {
+		doc.SetDrawColor(152, 165, 169)
+		doc.Line(marginX+inset+doc.GetCellMargin(), cardY+21, marginX+tableWidth-inset, cardY+21)
+	}
 }
 
-func drawGroupHeading(pdf *fpdf.Fpdf, name string) {
-	pdf.SetFont(fontFamily, "B", 14)
-	pdf.MultiCell(tableWidth, 8, name, "", "L", false)
-
-	y := pdf.GetY() + 1
-	pdf.SetDrawColor(160, 160, 160)
-	pdf.Line(marginX, y, marginX+tableWidth, y)
-	pdf.SetDrawColor(0, 0, 0)
-
-	pdf.SetY(y + 3)
-	pdf.SetFont(fontFamily, "", 10)
+func drawBrand(doc *fpdf.Fpdf, y float64) {
+	doc.SetTextColor(16, 105, 103)
+	doc.SetFont(fontFamily, "B", 12)
+	doc.SetXY(marginX-doc.GetCellMargin(), y)
+	doc.CellFormat(tableWidth, 8, "ODO24", "", 0, "L", false, 0, "")
+	doc.SetDrawColor(174, 191, 193)
+	doc.Line(marginX, y+10, marginX+tableWidth, y+10)
 }
 
-func drawTableHeader(pdf *fpdf.Fpdf) {
-	pdf.SetFont(fontFamily, "B", 10)
-	pdf.SetFillColor(235, 235, 235)
-
-	pdf.CellFormat(colDate, headerHeight, "Дата", "1", 0, "C", true, 0, "")
-	pdf.CellFormat(colOdo, headerHeight, "Пробег, км", "1", 0, "C", true, 0, "")
-	pdf.CellFormat(colPrice, headerHeight, "Цена, руб.", "1", 1, "C", true, 0, "")
-
-	pdf.SetFillColor(255, 255, 255)
-	pdf.SetFont(fontFamily, "", 10)
+func drawFooter(doc *fpdf.Fpdf) {
+	doc.SetDrawColor(174, 191, 193)
+	doc.Line(marginX, 280, marginX+tableWidth, 280)
+	doc.SetTextColor(78, 96, 103)
+	doc.SetFont(fontFamily, "", 8)
+	doc.SetXY(marginX-doc.GetCellMargin(), 282)
+	doc.CellFormat(tableWidth, 6, "odo24.ru", "", 0, "L", false, 0, siteURL)
+	doc.SetXY(marginX+doc.GetCellMargin(), 282)
+	doc.CellFormat(tableWidth, 6, strconv.Itoa(doc.PageNo()), "", 0, "R", false, 0, "")
 }
 
-// startGroupPage начинает новую страницу группы: заголовок с названием
-// и шапка таблицы — повторяются на каждой странице группы.
-func startGroupPage(pdf *fpdf.Fpdf, groupName string) {
-	pdf.AddPage()
-	drawGroupHeading(pdf, groupName)
-	drawTableHeader(pdf)
+func headingLines(doc *fpdf.Fpdf, title string, width float64, limit int) []string {
+	lines := doc.SplitText(title, width)
+	if len(lines) > limit {
+		lines = lines[:limit]
+		last := []rune(lines[limit-1])
+		for len(last) > 0 && doc.GetStringWidth(string(last)+"…") > width-2*doc.GetCellMargin() {
+			last = last[:len(last)-1]
+		}
+		lines[limit-1] = strings.TrimSpace(string(last)) + "…"
+	}
+	return lines
 }
 
-func drawServiceRow(pdf *fpdf.Fpdf, groupName string, service domain.CarServiceRow) {
-	comment := ""
+func startGroupPage(doc *fpdf.Fpdf, heading []string) {
+	doc.AddPage()
+	drawBrand(doc, marginY)
+	doc.SetTextColor(78, 96, 103)
+	doc.SetFont(fontFamily, "", 9)
+	doc.SetXY(marginX+doc.GetCellMargin(), marginY)
+	doc.CellFormat(tableWidth, 8, bookTitle, "", 0, "R", false, 0, "")
+
+	doc.SetTextColor(24, 43, 53)
+	doc.SetFont(fontFamily, "B", 20)
+	doc.SetY(31)
+	for _, line := range heading {
+		doc.SetX(marginX - doc.GetCellMargin())
+		doc.CellFormat(tableWidth+2*doc.GetCellMargin(), 9, line, "", 1, "L", false, 0, "")
+	}
+	doc.SetY(doc.GetY() + 4)
+}
+
+func drawTableHeader(doc *fpdf.Fpdf) {
+	doc.SetTextColor(24, 43, 53)
+	doc.SetFont(fontFamily, "B", 9)
+	doc.SetFillColor(227, 238, 239)
+	doc.SetDrawColor(152, 165, 169)
+	doc.SetX(marginX)
+	for _, column := range columns {
+		doc.CellFormat(column.width, headerHeight, column.title, "1", 0, column.align, true, 0, "")
+	}
+	doc.SetY(doc.GetY() + headerHeight)
+	doc.SetFont(fontFamily, "", 9)
+}
+
+func drawGroup(doc *fpdf.Fpdf, name string, services []domain.CarServiceRow) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "История обслуживания"
+	}
+	doc.SetFont(fontFamily, "B", 20)
+	heading := headingLines(doc, name, tableWidth+2*doc.GetCellMargin(), 4)
+	startGroupPage(doc, heading)
+	drawTableHeader(doc)
+
+	tableTop := doc.GetY()
+	for _, service := range services {
+		drawServiceRow(doc, heading, tableTop, service)
+	}
+	drawManualRows(doc, heading)
+}
+
+func drawServiceRow(doc *fpdf.Fpdf, heading []string, tableTop float64, service domain.CarServiceRow) {
+	values := [len(columns)]string{formatDate(service.Dt), formatNumber(service.Odo), formatNumber(service.Price)}
 	if service.Description != nil {
-		comment = strings.TrimSpace(*service.Description)
+		values[3] = strings.TrimSpace(*service.Description)
 	}
 
-	rowHeight := cellHeight + commentRowHeight(pdf, comment)
-
-	// Строка не помещается — продолжаем на новой странице с заголовком группы.
-	if pdf.GetY()+rowHeight > maxY(pdf) {
-		startGroupPage(pdf, groupName)
+	var cells [len(columns)][]string
+	lines := 1
+	for i, value := range values {
+		cells[i] = doc.SplitText(strings.ReplaceAll(value, "\r", ""), columns[i].width)
+		lines = max(lines, len(cells[i]))
 	}
 
-	x := marginX
-	y := pdf.GetY()
-
-	pdf.SetXY(x, y)
-	pdf.CellFormat(colDate, cellHeight, formatDate(service.Dt), "1", 0, "C", false, 0, "")
-	pdf.CellFormat(colOdo, cellHeight, formatNumber(service.Odo), "1", 0, "C", false, 0, "")
-	pdf.CellFormat(colPrice, cellHeight, formatNumber(service.Price), "1", 0, "C", false, 0, "")
-
-	drawCommentRow(pdf, x, y+cellHeight, comment)
+	// Обычная запись переносится целиком, длинная делится по строкам текста.
+	height := 2*rowPadding + float64(lines)*lineHeight
+	if height <= tableBottom-tableTop && doc.GetY()+height > tableBottom {
+		startGroupPage(doc, heading)
+		drawTableHeader(doc)
+	}
+	for offset := 0; offset < lines; {
+		available := int((tableBottom - doc.GetY() - 2*rowPadding) / lineHeight)
+		if available < 1 {
+			startGroupPage(doc, heading)
+			drawTableHeader(doc)
+			continue
+		}
+		count := min(lines-offset, available)
+		height := 2*rowPadding + float64(count)*lineHeight
+		x, y := marginX, doc.GetY()
+		for i, column := range columns {
+			doc.Rect(x, y, column.width, height, "D")
+			for j := offset; j < min(offset+count, len(cells[i])); j++ {
+				doc.SetXY(x, y+rowPadding+float64(j-offset)*lineHeight)
+				doc.CellFormat(column.width, lineHeight, cells[i][j], "", 0, column.align, false, 0, "")
+			}
+			x += column.width
+		}
+		doc.SetY(y + height)
+		offset += count
+	}
 }
 
-// fillPageWithEmptyRows добивает текущую страницу пустыми строками таблицы.
-func fillPageWithEmptyRows(pdf *fpdf.Fpdf) {
-	for pdf.GetY()+cellHeight+commentHeight <= maxY(pdf) {
-		y := pdf.GetY()
-		pdf.SetXY(marginX, y)
-		pdf.CellFormat(colDate, cellHeight, "", "1", 0, "C", false, 0, "")
-		pdf.CellFormat(colOdo, cellHeight, "", "1", 0, "C", false, 0, "")
-		pdf.CellFormat(colPrice, cellHeight, "", "1", 0, "C", false, 0, "")
-		drawCommentRow(pdf, marginX, y+cellHeight, "")
-	}
-}
-
-func drawCommentRow(pdf *fpdf.Fpdf, x, y float64, comment string) {
-	pdf.SetFont(fontFamily, "", 9)
-	pdf.SetXY(x, y)
-
-	if comment == "" {
-		pdf.CellFormat(tableWidth, commentHeight, "", "LRB", 1, "L", false, 0, "")
-	} else {
-		pdf.MultiCell(tableWidth, commentHeight, comment, "LRB", "L", false)
+func drawManualRows(doc *fpdf.Fpdf, heading []string) {
+	if doc.GetY()+minManualRows*manualRowHeight > tableBottom {
+		startGroupPage(doc, heading)
+		drawTableHeader(doc)
 	}
 
-	pdf.SetFont(fontFamily, "", 10)
-}
-
-func commentRowHeight(pdf *fpdf.Fpdf, comment string) float64 {
-	if comment == "" {
-		return commentHeight
+	for y := doc.GetY(); y+manualRowHeight <= tableBottom; y += manualRowHeight {
+		x := marginX
+		for _, column := range columns {
+			doc.Rect(x, y, column.width, manualRowHeight, "D")
+			x += column.width
+		}
 	}
-
-	lines := pdf.SplitLines([]byte(comment), tableWidth-2*pdf.GetCellMargin())
-	return math.Max(commentHeight, float64(len(lines))*commentHeight)
-}
-
-func maxY(pdf *fpdf.Fpdf) float64 {
-	_, pageHeight := pdf.GetPageSize()
-	return pageHeight - marginY
 }
 
 func formatDate(value string) string {
