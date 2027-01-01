@@ -127,7 +127,7 @@ func (s *Cars) SetPublic(carID uint64, enabled bool, tokenIfMissing string) (*do
 	err := s.db.QueryRow(`UPDATE service_book.car
 		SET public_enabled=$1,
 		    public_token=CASE
-		    	WHEN $1 AND public_token IS NULL THEN $2::uuid
+		        WHEN $1 AND public_token IS NULL THEN NULLIF($2, '')::uuid
 		    	ELSE public_token
 		    END
 		WHERE car_id=$3
