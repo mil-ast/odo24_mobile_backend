@@ -35,10 +35,12 @@ func (uc *Cars) ListV2(userID uint64) ([]domain.CarV2, error) {
 			ServicesTotal: car.ServicesTotal,
 		}
 		for _, ext := range car.CarExtData {
+			nextServiceOdo := uint64(ext.ServiceOdo) + uint64(ext.NextOdo)
 			item.CarExtData = append(item.CarExtData, domain.CarExtDataV2{
-				ServiceOdo: ext.ServiceOdo,
-				LeftOdo:    leftOdo(ext.ServiceOdo, ext.NextOdo, car.Odo),
-				GroupName:  ext.GroupName,
+				ServiceOdo:     ext.ServiceOdo,
+				LeftOdo:        leftOdo(nextServiceOdo, car.Odo),
+				NextServiceOdo: nextServiceOdo,
+				GroupName:      ext.GroupName,
 			})
 		}
 		result[i] = item
@@ -84,8 +86,7 @@ func (uc *Cars) CheckOwner(carID, userID uint64) error {
 	return checkOwner(ownerID, found, err, userID)
 }
 
-func leftOdo(serviceOdo, nextDistance, carOdo uint32) uint32 {
-	nextRecommendedOdo := uint64(serviceOdo) + uint64(nextDistance)
-	remaining := min(max(int64(nextRecommendedOdo)-int64(carOdo), 0), int64(^uint32(0)))
+func leftOdo(nextServiceOdo uint64, carOdo uint32) uint32 {
+	remaining := min(max(int64(nextServiceOdo)-int64(carOdo), 0), int64(^uint32(0)))
 	return uint32(remaining)
 }

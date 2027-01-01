@@ -38,8 +38,8 @@ func (s *Groups) ServiceHints(carID uint64) ([]domain.GroupServiceHint, error) {
 		FROM (
 			SELECT DISTINCT ON (s.group_id) s.group_id, s.odo, s.next_distance
 			FROM service_book.services s
-			WHERE s.car_id = $1
-			ORDER BY s.group_id, s.odo DESC
+			WHERE s.car_id = $1 AND s.odo IS NOT NULL
+			ORDER BY s.group_id, s.odo DESC, s.dt DESC, s.service_id DESC
 		) g
 		CROSS JOIN service_book.car c
 		WHERE g.next_distance IS NOT NULL AND c.car_id = $1`, carID)

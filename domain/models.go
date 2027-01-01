@@ -24,9 +24,10 @@ type CarExtData struct {
 }
 
 type CarExtDataV2 struct {
-	ServiceOdo uint32 `json:"service_odo"`
-	LeftOdo    uint32 `json:"left_odo"`
-	GroupName  string `json:"group_name"`
+	NextServiceOdo uint64 `json:"next_service_odo"`
+	ServiceOdo     uint32 `json:"service_odo"`
+	LeftOdo        uint32 `json:"left_odo"`
+	GroupName      string `json:"group_name"`
 }
 
 type CarV2 struct {
@@ -92,8 +93,9 @@ type Group struct {
 }
 
 type GroupExtData struct {
-	LeftOdo    uint32 `json:"left_odo"`
-	ServiceOdo uint32 `json:"service_odo"`
+	NextServiceOdo uint64 `json:"next_service_odo"`
+	LeftOdo        uint32 `json:"left_odo"`
+	ServiceOdo     uint32 `json:"service_odo"`
 }
 
 type GroupServiceHint struct {

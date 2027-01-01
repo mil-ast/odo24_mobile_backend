@@ -53,8 +53,8 @@ func (s *Cars) ListByUser(userID uint64) ([]domain.Car, error) {
 								s.odo,
 								s.next_distance
 							FROM service_book.services s
-							WHERE s.car_id = c.car_id
-							ORDER BY s.group_id, s.odo DESC
+							WHERE s.car_id = c.car_id AND s.odo IS NOT NULL
+							ORDER BY s.group_id, s.odo DESC, s.dt DESC, s.service_id DESC
 						) latest_in_group
 						WHERE latest_in_group.next_distance IS NOT NULL
 					) latest

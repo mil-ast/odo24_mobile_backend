@@ -28,20 +28,18 @@ func (uc *Groups) ListByCar(userID, carID uint64) ([]domain.Group, error) {
 		return nil, err
 	}
 
-	leftByGroup := make(map[uint64]uint32, len(hints))
-	serviceOdoByGroup := make(map[uint64]uint32, len(hints))
+	hintsByGroup := make(map[uint64]*domain.GroupExtData, len(hints))
 	for _, hint := range hints {
-		leftByGroup[hint.GroupID] = leftOdo(hint.ServiceOdo, hint.NextDistance, hint.CarOdo)
-		serviceOdoByGroup[hint.GroupID] = hint.ServiceOdo
+		nextServiceOdo := uint64(hint.ServiceOdo) + uint64(hint.NextDistance)
+		hintsByGroup[hint.GroupID] = &domain.GroupExtData{
+			LeftOdo:        leftOdo(nextServiceOdo, hint.CarOdo),
+			ServiceOdo:     hint.ServiceOdo,
+			NextServiceOdo: nextServiceOdo,
+		}
 	}
 
 	for i := range groups {
-		if left, ok := leftByGroup[groups[i].GroupID]; ok {
-			groups[i].GroupExtData = &domain.GroupExtData{
-				LeftOdo:    left,
-				ServiceOdo: serviceOdoByGroup[groups[i].GroupID],
-			}
-		}
+		groups[i].GroupExtData = hintsByGroup[groups[i].GroupID]
 	}
 	return groups, nil
 }
